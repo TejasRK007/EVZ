@@ -1,12 +1,15 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:terron/core/theme/app_theme.dart';
 import 'package:terron/core/router/app_router.dart';
 import 'package:terron/core/services/firebase_service.dart';
+import 'package:terron/core/state/terron_state.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await FirebaseService.instance.initialize();
+  unawaited(TerronState.instance.loadFarmsFromFirestore());
   await SystemChrome.setPreferredOrientations([
     DeviceOrientation.portraitUp,
     DeviceOrientation.portraitDown,

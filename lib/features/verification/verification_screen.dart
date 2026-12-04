@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:terron/core/theme/app_theme.dart';
 import 'package:terron/core/widgets/terron_widgets.dart';
 import 'package:terron/core/state/terron_state.dart';
@@ -13,7 +14,6 @@ class VerificationScreen extends StatefulWidget {
 class _VerificationScreenState extends State<VerificationScreen>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
-  String? _screeningFarmId;
   bool _isScreeningAll = false;
 
   @override
@@ -26,21 +26,6 @@ class _VerificationScreenState extends State<VerificationScreen>
   void dispose() {
     _tabController.dispose();
     super.dispose();
-  }
-
-  void _runScreening(String farmId) async {
-    setState(() => _screeningFarmId = farmId);
-    await Future.delayed(const Duration(milliseconds: 1800));
-    await TerronState.instance.runVerification(farmId);
-    if (mounted) {
-      setState(() => _screeningFarmId = null);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('✅ Deforestation & EUDR screening completed!'),
-          backgroundColor: TerronColors.emerald,
-        ),
-      );
-    }
   }
 
   void _runScreeningAll() async {
@@ -274,8 +259,6 @@ class _VerificationScreenState extends State<VerificationScreen>
             ? TerronColors.danger
             : TerronColors.amber;
 
-    final isScreening = _screeningFarmId == farm.id;
-
     return TerronCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -289,16 +272,11 @@ class _VerificationScreenState extends State<VerificationScreen>
                   color: statusColor.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: isScreening
-                    ? const Padding(
-                        padding: EdgeInsets.all(10),
-                        child: CircularProgressIndicator(strokeWidth: 2, color: TerronColors.mint),
-                      )
-                    : Icon(
-                        farm.isVerified ? Icons.verified_rounded : Icons.pending_actions_rounded,
-                        color: statusColor,
-                        size: 20,
-                      ),
+                child: Icon(
+                  farm.isVerified ? Icons.verified_rounded : Icons.pending_actions_rounded,
+                  color: statusColor,
+                  size: 20,
+                ),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -353,9 +331,8 @@ class _VerificationScreenState extends State<VerificationScreen>
             children: [
               Expanded(
                 child: TerronButton(
-                  label: isScreening ? 'Screening...' : 'Run Forest Risk Audit',
-                  onPressed: isScreening ? null : () => _runScreening(farm.id),
-                  isLoading: isScreening,
+                  label: 'Satellite Deforestation Analysis',
+                  onPressed: () => context.push('/deforestation-risk?farmId=${farm.id}'),
                   icon: Icons.satellite_alt_rounded,
                   isOutlined: farm.isVerified,
                 ),

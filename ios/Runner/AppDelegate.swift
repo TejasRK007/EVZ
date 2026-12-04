@@ -1,5 +1,4 @@
 import Flutter
-import GoogleMaps
 import UIKit
 
 @main
@@ -12,13 +11,6 @@ import UIKit
   }
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
-    if let apiKey = Bundle.main.object(forInfoDictionaryKey: "GOOGLE_MAPS_API_KEY") as? String,
-       !apiKey.isEmpty,
-       !apiKey.contains("$(") {
-      GMSServices.provideAPIKey(apiKey)
-    } else {
-      NSLog("Google Maps is not configured. Set GOOGLE_MAPS_API_KEY in ios/Flutter/Secrets.xcconfig.")
-    }
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
   }
 }

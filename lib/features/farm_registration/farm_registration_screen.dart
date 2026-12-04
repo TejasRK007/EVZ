@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:latlong2/latlong.dart';
 import 'package:terron/core/theme/app_theme.dart';
 import 'package:terron/core/widgets/terron_widgets.dart';
 import 'package:terron/core/state/terron_state.dart';
@@ -106,11 +105,12 @@ class _FarmRegistrationScreenState extends State<FarmRegistrationScreen> with Si
       subCounty: _subCountyCtrl.text.trim(),
       village: _villageCtrl.text.trim(),
       landRef: _landRefCtrl.text.trim(),
-      areaHa: 15.0,
+      areaHa: 0.0,
+      perimeterMeters: 0.0,
       isVerified: false,
       status: 'pending',
       progress: 0.35,
-      polygon: [const LatLng(-0.4197, 36.9477), const LatLng(-0.4180, 36.9500), const LatLng(-0.4220, 36.9520), const LatLng(-0.4230, 36.9460)],
+      polygon: const [],
       registeredDate: DateTime.now(),
       documents: docs,
     );
@@ -168,7 +168,7 @@ class _FarmRegistrationScreenState extends State<FarmRegistrationScreen> with Si
                 label: 'Draw GPS Boundary',
                 onPressed: () {
                   Navigator.pop(ctx);
-                  context.push('/gps-mapping');
+                  context.push('/gps-mapping?farmId=${farm.id}');
                 },
                 icon: Icons.map_rounded,
               ),

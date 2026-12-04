@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:terron/core/models/deforestation_analysis.dart';
 import 'package:terron/core/theme/app_theme.dart';
 import 'package:terron/core/widgets/terron_widgets.dart';
 import 'package:terron/core/state/terron_state.dart';
+import 'package:terron/core/utils/geo_utils.dart';
 
 class FarmDetailScreen extends StatelessWidget {
   final String farmId;
@@ -35,6 +37,12 @@ class FarmDetailScreen extends StatelessWidget {
         final center = farm.polygon.isNotEmpty
             ? farm.polygon.first
             : const LatLng(-0.4197, 36.9477);
+        final displayPerimeterMeters = farm.perimeterMeters > 0
+            ? farm.perimeterMeters
+            : GeoUtils.calculatePerimeterMeters(
+                farm.polygon,
+                closed: farm.polygon.length >= 3,
+              );
 
         return Scaffold(
           backgroundColor: TerronColors.darkBg,
@@ -121,10 +129,31 @@ class FarmDetailScreen extends StatelessWidget {
                             runSpacing: 12,
                             children: [
                               _statBox('Area', '${farm.areaHa.toStringAsFixed(1)} ha', Icons.square_foot_rounded, TerronColors.cyan, itemWidth),
-                              _statBox('Deforest Risk', farm.hansenRisk, Icons.forest_rounded,
-                                  farm.hansenRisk == 'Low' ? TerronColors.mint : TerronColors.danger, itemWidth),
-                              _statBox('CO₂ Sink', '${farm.carbonOffsetTons.toStringAsFixed(0)} t', Icons.co2_rounded, TerronColors.emerald, itemWidth),
-                              _statBox('EUDR Status', farm.eudrCompliant == true ? 'Compliant' : farm.eudrCompliant == false ? 'Flagged' : 'Pending',
+                              _statBox(
+                                'Deforest Risk',
+                                farm.latestDeforestationAnalysis != null
+                                    ? farm.latestDeforestationAnalysis!.outcomeLabel
+                                    : farm.hansenRisk,
+                                Icons.forest_rounded,
+                                farm.latestDeforestationAnalysis != null
+                                    ? (farm.latestDeforestationAnalysis!.eudrOutcome == EudrOutcome.green
+                                        ? TerronColors.mint
+                                        : farm.latestDeforestationAnalysis!.eudrOutcome == EudrOutcome.red
+                                        ? TerronColors.danger
+                                        : TerronColors.amber)
+                                    : (farm.hansenRisk == 'Low' ? TerronColors.mint : TerronColors.danger),
+                                itemWidth,
+                              ),
+                              _statBox(
+                                'Carbon Footprint',
+                                farm.latestCarbonFootprint != null
+                                    ? '${farm.latestCarbonFootprint!.totalKgCo2e.toStringAsFixed(0)} kg'
+                                    : '${farm.carbonOffsetTons.toStringAsFixed(0)} t',
+                                Icons.co2_rounded,
+                                TerronColors.emerald,
+                                itemWidth,
+                              ),
+                              _statBox('EUDR Status', farm.eudrCompliant == true ? 'Preliminary Clear' : farm.eudrCompliant == false ? 'Flagged' : 'Pending',
                                   Icons.gavel_rounded, farm.eudrCompliant == true ? TerronColors.mint : TerronColors.amber, itemWidth),
                             ],
                           );
@@ -147,61 +176,100 @@ class FarmDetailScreen extends StatelessWidget {
                           children: [
                             const Icon(Icons.map_rounded, color: TerronColors.mint, size: 18),
                             const SizedBox(width: 8),
-                            const Text(
-                              'GPS Boundary Geofence',
-                              style: TextStyle(color: TerronColors.textPrimary, fontWeight: FontWeight.w600, fontSize: 14),
+                            const Expanded(
+                              child: Text(
+                                'GPS Boundary Geofence',
+                                style: TextStyle(color: TerronColors.textPrimary, fontWeight: FontWeight.w600, fontSize: 14),
+                              ),
                             ),
-                            const Spacer(),
-                            Text(
-                              '${farm.polygon.length} Vertices',
-                              style: const TextStyle(color: TerronColors.textMuted, fontSize: 11),
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: Text(
+                                farm.polygon.isEmpty
+                                    ? 'Not mapped'
+                                    : '${farm.polygon.length} Vertices • ${GeoUtils.formatDistance(displayPerimeterMeters)}',
+                                textAlign: TextAlign.end,
+                                style: const TextStyle(color: TerronColors.textMuted, fontSize: 11),
+                              ),
                             ),
                           ],
                         ),
                       ),
                       ClipRRect(
                         borderRadius: const BorderRadius.vertical(bottom: Radius.circular(16)),
-                        child: SizedBox(
-                          height: 180,
-                          child: FlutterMap(
-                            options: MapOptions(
-                              initialCenter: center,
-                              initialZoom: 14.5,
-                              interactionOptions: const InteractionOptions(flags: InteractiveFlag.all & ~InteractiveFlag.rotate),
-                            ),
-                            children: [
-                              TileLayer(
-                                urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                                userAgentPackageName: 'com.terron.app',
-                              ),
-                              if (farm.polygon.isNotEmpty)
-                                PolygonLayer(
-                                  polygons: [
-                                    Polygon(
-                                      points: farm.polygon,
-                                      color: TerronColors.emerald.withValues(alpha: 0.35),
-                                      borderColor: TerronColors.mint,
-                                      borderStrokeWidth: 2.5,
+                        child: farm.polygon.isEmpty
+                            ? Container(
+                                height: 150,
+                                width: double.infinity,
+                                color: TerronColors.darkSurface,
+                                padding: const EdgeInsets.all(16),
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    const Icon(
+                                      Icons.share_location_rounded,
+                                      color: TerronColors.amber,
+                                      size: 28,
+                                    ),
+                                    const SizedBox(height: 8),
+                                    const Text(
+                                      'No GPS boundary recorded yet for this farm.',
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        color: TerronColors.textSecondary,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 10),
+                                    TextButton.icon(
+                                      onPressed: () => context.push('/gps-mapping?farmId=${farm.id}'),
+                                      icon: const Icon(Icons.directions_walk_rounded, size: 16),
+                                      label: const Text('Walk or Draw Boundary'),
                                     ),
                                   ],
                                 ),
-                              MarkerLayer(
-                                markers: farm.polygon.map((pt) => Marker(
-                                  point: pt,
-                                  width: 12,
-                                  height: 12,
-                                  child: Container(
-                                    decoration: BoxDecoration(
-                                      color: TerronColors.mint,
-                                      shape: BoxShape.circle,
-                                      border: Border.all(color: Colors.white, width: 1.5),
-                                    ),
+                              )
+                            : SizedBox(
+                                height: 180,
+                                child: FlutterMap(
+                                  options: MapOptions(
+                                    initialCenter: center,
+                                    initialZoom: 14.5,
+                                    interactionOptions: const InteractionOptions(flags: InteractiveFlag.all & ~InteractiveFlag.rotate),
                                   ),
-                                )).toList(),
+                                  children: [
+                                    TileLayer(
+                                      urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                                      userAgentPackageName: 'com.terron.app',
+                                      tileProvider: NetworkTileProvider(silenceExceptions: true),
+                                    ),
+                                    PolygonLayer(
+                                      polygons: [
+                                        Polygon(
+                                          points: farm.polygon,
+                                          color: TerronColors.emerald.withValues(alpha: 0.35),
+                                          borderColor: TerronColors.mint,
+                                          borderStrokeWidth: 2.5,
+                                        ),
+                                      ],
+                                    ),
+                                    MarkerLayer(
+                                      markers: farm.polygon.map((pt) => Marker(
+                                        point: pt,
+                                        width: 12,
+                                        height: 12,
+                                        child: Container(
+                                          decoration: BoxDecoration(
+                                            color: TerronColors.mint,
+                                            shape: BoxShape.circle,
+                                            border: Border.all(color: Colors.white, width: 1.5),
+                                          ),
+                                        ),
+                                      )).toList(),
+                                    ),
+                                  ],
+                                ),
                               ),
-                            ],
-                          ),
-                        ),
                       ),
                     ],
                   ),
@@ -255,7 +323,9 @@ class FarmDetailScreen extends StatelessWidget {
                               children: [
                                 const Icon(Icons.check_circle_outline_rounded, color: TerronColors.mint, size: 16),
                                 const SizedBox(width: 6),
-                                Text(doc, style: const TextStyle(color: TerronColors.textSecondary, fontSize: 12)),
+                                Flexible(
+                                  child: Text(doc, style: const TextStyle(color: TerronColors.textSecondary, fontSize: 12)),
+                                ),
                               ],
                             ),
                           );
@@ -277,9 +347,11 @@ class FarmDetailScreen extends StatelessWidget {
                           children: const [
                             Icon(Icons.warning_amber_rounded, color: TerronColors.danger, size: 18),
                             SizedBox(width: 8),
-                            Text(
-                              'Deforestation & Compliance Alerts',
-                              style: TextStyle(color: TerronColors.danger, fontWeight: FontWeight.w600, fontSize: 13),
+                            Expanded(
+                              child: Text(
+                                'Deforestation & Compliance Alerts',
+                                style: TextStyle(color: TerronColors.danger, fontWeight: FontWeight.w600, fontSize: 13),
+                              ),
                             ),
                           ],
                         ),
@@ -304,8 +376,34 @@ class FarmDetailScreen extends StatelessWidget {
                   children: [
                     Expanded(
                       child: TerronButton(
+                        label: 'Deforestation Risk Analysis',
+                        onPressed: () => context.push('/deforestation-risk?farmId=${farm.id}'),
+                        icon: Icons.forest_rounded,
+                        color: TerronColors.emerald,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TerronButton(
+                        label: 'Farm Carbon Footprint',
+                        onPressed: () => context.push('/carbon-footprint?farmId=${farm.id}'),
+                        icon: Icons.co2_rounded,
+                        color: TerronColors.teal,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TerronButton(
                         label: 'Edit Boundary',
-                        onPressed: () => context.push('/gps-mapping'),
+                        onPressed: () => context.push('/gps-mapping?farmId=${farm.id}'),
                         icon: Icons.edit_location_alt_rounded,
                         isOutlined: true,
                       ),
@@ -313,26 +411,13 @@ class FarmDetailScreen extends StatelessWidget {
                     const SizedBox(width: 12),
                     Expanded(
                       child: TerronButton(
-                        label: 'Run Screening',
-                        onPressed: () async {
-                          await TerronState.instance.runVerification(farm.id);
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text('Screening completed for ${farm.name}!')),
-                            );
-                          }
-                        },
-                        icon: Icons.satellite_alt_rounded,
+                        label: 'Generate Dossier',
+                        onPressed: () => context.push('/dossier?farmId=${farm.id}'),
+                        icon: Icons.description_rounded,
+                        color: TerronColors.violet,
                       ),
                     ),
                   ],
-                ),
-                const SizedBox(height: 12),
-                TerronButton(
-                  label: 'Generate Environmental Dossier',
-                  onPressed: () => context.push('/dossier'),
-                  icon: Icons.description_rounded,
-                  color: TerronColors.violet,
                 ),
                 const SizedBox(height: 32),
               ],

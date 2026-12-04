@@ -3,8 +3,11 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:terron/core/models/carbon_footprint.dart';
+import 'package:terron/core/models/deforestation_analysis.dart';
 import 'package:terron/firebase_options.dart';
 import 'package:terron/core/state/terron_state.dart';
+import 'package:terron/core/utils/geo_utils.dart';
 
 class FirebaseService {
   static final FirebaseService _instance = FirebaseService._internal();
@@ -113,10 +116,10 @@ class FirebaseService {
   }
 
   // Firestore Sync - Farms
-  Future<void> syncFarmToFirestore(Farm farm) async {
-    if (!_isInitialized) return;
+  Future<bool> syncFarmToFirestore(Farm farm) async {
+    if (!_isInitialized) return false;
     try {
-      final data = {
+      final data = <String, dynamic>{
         'id': farm.id,
         'name': farm.name,
         'ownerName': farm.ownerName,
@@ -127,10 +130,22 @@ class FirebaseService {
         'village': farm.village,
         'landRef': farm.landRef,
         'areaHa': farm.areaHa,
+        'perimeterMeters': farm.perimeterMeters,
+        'walkingDistanceMeters': farm.walkingDistanceMeters,
+        if (farm.gpsAccuracyMeters != null)
+          'gpsAccuracyMeters': farm.gpsAccuracyMeters,
+        if (farm.boundaryRecordedAt != null)
+          'boundaryRecordedAt': Timestamp.fromDate(farm.boundaryRecordedAt!),
+        if (farm.gpsTrackPoints.isNotEmpty)
+          'gpsTrackPoints': farm.gpsTrackPoints
+              .map((pt) => pt.toMap())
+              .toList(),
         'isVerified': farm.isVerified,
         'status': farm.status,
         'progress': farm.progress,
-        'polygon': farm.polygon.map((p) => {'lat': p.latitude, 'lng': p.longitude}).toList(),
+        'polygon': farm.polygon
+            .map((p) => {'lat': p.latitude, 'lng': p.longitude})
+            .toList(),
         'hansenScore': farm.hansenScore,
         'hansenRisk': farm.hansenRisk,
         'overlapScore': farm.overlapScore,
@@ -141,11 +156,21 @@ class FirebaseService {
         'harvestCapacityKg': farm.harvestCapacityKg,
         'registeredDate': Timestamp.fromDate(farm.registeredDate),
         'documents': farm.documents,
+        if (farm.latestDeforestationAnalysis != null)
+          'latestDeforestationAnalysis':
+              farm.latestDeforestationAnalysis!.toMap(),
+        if (farm.latestCarbonFootprint != null)
+          'latestCarbonFootprint': farm.latestCarbonFootprint!.toMap(),
       };
 
-      await firestore.collection('farms').doc(farm.id).set(data, SetOptions(merge: true));
+      await firestore
+          .collection('farms')
+          .doc(farm.id)
+          .set(data, SetOptions(merge: true));
+      return true;
     } catch (e) {
       debugPrint('Firestore farm sync warning: $e');
+      return false;
     }
   }
 
@@ -157,8 +182,30 @@ class FirebaseService {
       return snapshot.docs.map((doc) {
         final d = doc.data();
         final rawPoly = (d['polygon'] as List<dynamic>?) ?? [];
-        final poly = rawPoly.map((p) => LatLng((p['lat'] as num).toDouble(), (p['lng'] as num).toDouble())).toList();
+        final poly = rawPoly
+            .map(
+              (p) => LatLng(
+                (p['lat'] as num).toDouble(),
+                (p['lng'] as num).toDouble(),
+              ),
+            )
+            .toList();
+        final rawTrack = (d['gpsTrackPoints'] as List<dynamic>?) ?? [];
+        final trackPoints = rawTrack
+            .whereType<Map<String, dynamic>>()
+            .map(GpsTrackPoint.fromMap)
+            .toList();
         final regTimestamp = d['registeredDate'] as Timestamp?;
+        final boundaryTimestamp = d['boundaryRecordedAt'] as Timestamp?;
+        final computedAreaHa = poly.length >= 3
+            ? GeoUtils.calculatePolygonAreaHa(poly)
+            : 0.0;
+        final computedPerimeter = poly.length >= 2
+            ? GeoUtils.calculatePerimeterMeters(poly, closed: poly.length >= 3)
+            : 0.0;
+        final storedAreaHa = (d['areaHa'] as num?)?.toDouble() ?? 0.0;
+        final storedPerimeter =
+            (d['perimeterMeters'] as num?)?.toDouble() ?? 0.0;
 
         return Farm(
           id: d['id'] ?? doc.id,
@@ -170,7 +217,15 @@ class FirebaseService {
           subCounty: d['subCounty'] ?? '',
           village: d['village'] ?? '',
           landRef: d['landRef'] ?? '',
-          areaHa: (d['areaHa'] as num?)?.toDouble() ?? 0.0,
+          areaHa: poly.length >= 3 ? computedAreaHa : storedAreaHa,
+          perimeterMeters: poly.length >= 3
+              ? computedPerimeter
+              : storedPerimeter,
+          walkingDistanceMeters:
+              (d['walkingDistanceMeters'] as num?)?.toDouble() ?? 0.0,
+          gpsAccuracyMeters: (d['gpsAccuracyMeters'] as num?)?.toDouble(),
+          boundaryRecordedAt: boundaryTimestamp?.toDate(),
+          gpsTrackPoints: trackPoints,
           isVerified: d['isVerified'] ?? false,
           status: d['status'] ?? 'pending',
           progress: (d['progress'] as num?)?.toDouble() ?? 0.0,
@@ -181,14 +236,114 @@ class FirebaseService {
           eudrCompliant: d['eudrCompliant'],
           flags: List<String>.from(d['flags'] ?? []),
           carbonOffsetTons: (d['carbonOffsetTons'] as num?)?.toDouble() ?? 0.0,
-          carbonSequestrationTons: (d['carbonSequestrationTons'] as num?)?.toDouble() ?? 0.0,
-          harvestCapacityKg: (d['harvestCapacityKg'] as num?)?.toDouble() ?? 0.0,
+          carbonSequestrationTons:
+              (d['carbonSequestrationTons'] as num?)?.toDouble() ?? 0.0,
+          harvestCapacityKg:
+              (d['harvestCapacityKg'] as num?)?.toDouble() ?? 0.0,
           registeredDate: regTimestamp?.toDate() ?? DateTime.now(),
           documents: List<String>.from(d['documents'] ?? []),
+          latestDeforestationAnalysis: d['latestDeforestationAnalysis'] is Map
+              ? DeforestationAnalysisModel.fromMap(
+                  Map<String, dynamic>.from(
+                    d['latestDeforestationAnalysis'] as Map,
+                  ),
+                )
+              : null,
+          latestCarbonFootprint: d['latestCarbonFootprint'] is Map
+              ? CarbonFootprintRecord.fromMap(
+                  Map<String, dynamic>.from(
+                    d['latestCarbonFootprint'] as Map,
+                  ),
+                )
+              : null,
         );
       }).toList();
     } catch (e) {
       debugPrint('Firestore fetch farms error: $e');
+      return [];
+    }
+  }
+
+  Future<bool> saveDeforestationAnalysis(
+    DeforestationAnalysisModel analysis,
+  ) async {
+    if (!_isInitialized || analysis.farmId.isEmpty) return false;
+    try {
+      await firestore
+          .collection('farms')
+          .doc(analysis.farmId)
+          .collection('deforestation_analyses')
+          .doc(analysis.analysisId)
+          .set(analysis.toMap());
+      return true;
+    } catch (e) {
+      debugPrint('Firestore deforestation analysis save warning: $e');
+      return false;
+    }
+  }
+
+  Future<List<DeforestationAnalysisModel>> fetchDeforestationHistory(
+    String farmId,
+  ) async {
+    if (!_isInitialized || farmId.isEmpty) return [];
+    try {
+      final snap = await firestore
+          .collection('farms')
+          .doc(farmId)
+          .collection('deforestation_analyses')
+          .orderBy('analyzedAt', descending: true)
+          .get();
+      return snap.docs
+          .map(
+            (doc) => DeforestationAnalysisModel.fromMap(
+              doc.data(),
+              fallbackId: doc.id,
+            ),
+          )
+          .toList();
+    } catch (e) {
+      debugPrint('Firestore deforestation history fetch warning: $e');
+      return [];
+    }
+  }
+
+  Future<bool> saveCarbonFootprint(CarbonFootprintRecord record) async {
+    if (!_isInitialized || record.farmId.isEmpty) return false;
+    try {
+      await firestore
+          .collection('farms')
+          .doc(record.farmId)
+          .collection('carbon_footprints')
+          .doc(record.calculationId)
+          .set(record.toMap());
+      return true;
+    } catch (e) {
+      debugPrint('Firestore carbon footprint save warning: $e');
+      return false;
+    }
+  }
+
+  Future<List<CarbonFootprintRecord>> fetchCarbonFootprintHistory(
+    String farmId,
+  ) async {
+    if (!_isInitialized || farmId.isEmpty) return [];
+    try {
+      final snap = await firestore
+          .collection('farms')
+          .doc(farmId)
+          .collection('carbon_footprints')
+          .orderBy('calculatedAt', descending: true)
+          .get();
+      return snap.docs
+          .map(
+            (doc) => CarbonFootprintRecord.fromMap(
+              doc.data(),
+              fallbackId: doc.id,
+            ),
+          )
+          .toList();
+    } catch (e) {
+      debugPrint('Firestore carbon history fetch warning: $e');
       return [];
     }
   }

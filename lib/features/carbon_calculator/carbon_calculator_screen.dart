@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:fl_chart/fl_chart.dart';
+import 'package:go_router/go_router.dart';
 import 'package:terron/core/theme/app_theme.dart';
 import 'package:terron/core/widgets/terron_widgets.dart';
 import 'package:terron/core/state/terron_state.dart';
@@ -149,6 +150,17 @@ class _CarbonCalculatorScreenState extends State<CarbonCalculatorScreen> {
                         ),
                       ],
                     ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TerronButton(
+                  label: 'Open Farm Carbon Footprint (IPCC / CEA)',
+                  icon: Icons.eco_rounded,
+                  color: TerronColors.teal,
+                  onPressed: () => context.push(
+                    _selectedFarmId != null
+                        ? '/carbon-footprint?farmId=$_selectedFarmId'
+                        : '/carbon-footprint',
                   ),
                 ),
                 const SizedBox(height: 20),

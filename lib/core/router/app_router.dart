@@ -11,6 +11,8 @@ import 'package:terron/features/farm_registration/farm_detail_screen.dart';
 import 'package:terron/features/gps_mapping/gps_mapping_screen.dart';
 import 'package:terron/features/verification/verification_screen.dart';
 import 'package:terron/features/carbon_calculator/carbon_calculator_screen.dart';
+import 'package:terron/features/carbon_footprint/farm_carbon_footprint_screen.dart';
+import 'package:terron/features/deforestation_risk/deforestation_risk_screen.dart';
 import 'package:terron/features/supply_chain/supply_chain_screen.dart';
 import 'package:terron/features/dossier/dossier_screen.dart';
 import 'package:terron/features/profile/profile_screen.dart';
@@ -52,7 +54,24 @@ class TerronRouter {
       ),
       GoRoute(
         path: '/dossier',
-        builder: (context, state) => const DossierScreen(),
+        builder: (context, state) {
+          final farmId = state.uri.queryParameters['farmId'];
+          return DossierScreen(initialFarmId: farmId);
+        },
+      ),
+      GoRoute(
+        path: '/deforestation-risk',
+        builder: (context, state) {
+          final farmId = state.uri.queryParameters['farmId'];
+          return DeforestationRiskScreen(initialFarmId: farmId);
+        },
+      ),
+      GoRoute(
+        path: '/carbon-footprint',
+        builder: (context, state) {
+          final farmId = state.uri.queryParameters['farmId'];
+          return FarmCarbonFootprintScreen(initialFarmId: farmId);
+        },
       ),
       ShellRoute(
         navigatorKey: _shellNavigatorKey,
@@ -68,7 +87,10 @@ class TerronRouter {
           ),
           GoRoute(
             path: '/gps-mapping',
-            builder: (context, state) => const GpsMappingScreen(),
+            builder: (context, state) {
+              final farmId = state.uri.queryParameters['farmId'];
+              return GpsMappingScreen(initialFarmId: farmId);
+            },
           ),
           GoRoute(
             path: '/verification',

@@ -9,7 +9,8 @@ import 'package:terron/core/widgets/terron_widgets.dart';
 import 'package:terron/core/state/terron_state.dart';
 
 class DossierScreen extends StatefulWidget {
-  const DossierScreen({super.key});
+  final String? initialFarmId;
+  const DossierScreen({super.key, this.initialFarmId});
 
   @override
   State<DossierScreen> createState() => _DossierScreenState();
@@ -22,7 +23,10 @@ class _DossierScreenState extends State<DossierScreen> {
   void initState() {
     super.initState();
     final farms = TerronState.instance.farms;
-    if (farms.isNotEmpty) {
+    if (widget.initialFarmId != null &&
+        farms.any((f) => f.id == widget.initialFarmId)) {
+      _selectedFarmId = widget.initialFarmId;
+    } else if (farms.isNotEmpty) {
       _selectedFarmId = farms.first.id;
     }
   }
@@ -214,7 +218,10 @@ class _DossierScreenState extends State<DossierScreen> {
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  'Farm data summary • external checks not connected',
+                                  selectedFarm.latestDeforestationAnalysis != null ||
+                                          selectedFarm.latestCarbonFootprint != null
+                                      ? 'Farm data summary • saved satellite & carbon records'
+                                      : 'Farm data summary • external checks not yet run',
                                   style: TextStyle(
                                     color: TerronColors.mint,
                                     fontSize: 11,
@@ -286,25 +293,48 @@ class _DossierScreenState extends State<DossierScreen> {
                       const SizedBox(height: 16),
 
                       // Section 2: Deforestation Verification
-                      _sectionTitle('2. Recorded risk inputs (EUDR context)'),
+                      _sectionTitle('2. Satellite Deforestation Screening (EUDR Cutoff: 31 Dec 2020)'),
                       const SizedBox(height: 8),
-                      _metaRow('Baseline Cutoff Date', 'December 31, 2020'),
-                      _metaRow(
-                        'Recorded Hansen score',
-                        '${(selectedFarm.hansenScore * 100).toStringAsFixed(1)}% (sample/local value; not a live lookup)',
-                      ),
-                      _metaRow(
-                        'Recorded overlap score',
-                        '${(selectedFarm.overlapScore * 100).toStringAsFixed(1)}% (sample/local value; not a spatial query)',
-                      ),
-                      _metaRow('Satellite imagery check', 'Not connected'),
-                      _metaRow(
-                        'Readiness status',
-                        selectedFarm.status == 'pending'
-                            ? 'Not screened'
-                            : 'Local demo result: ${selectedFarm.status.toUpperCase()}',
-                        isHighlight: true,
-                      ),
+                      if (selectedFarm.latestDeforestationAnalysis != null) ...[
+                        _metaRow(
+                          'Assessment Outcome',
+                          '${selectedFarm.latestDeforestationAnalysis!.outcomeLabel} — ${selectedFarm.latestDeforestationAnalysis!.statusHeadline}',
+                          isHighlight: true,
+                        ),
+                        _metaRow(
+                          'Historical Tree Cover (2020)',
+                          selectedFarm.latestDeforestationAnalysis!.historicalForestPct != null
+                              ? '${selectedFarm.latestDeforestationAnalysis!.historicalForestPct!.toStringAsFixed(1)}% (${selectedFarm.latestDeforestationAnalysis!.historicalForestAreaHa?.toStringAsFixed(3) ?? '—'} ha)'
+                              : 'Unavailable',
+                        ),
+                        _metaRow(
+                          'Post-2020 Loss Area',
+                          selectedFarm.latestDeforestationAnalysis!.affectedAreaHa != null
+                              ? '${selectedFarm.latestDeforestationAnalysis!.affectedAreaHa!.toStringAsFixed(3)} ha (${selectedFarm.latestDeforestationAnalysis!.affectedPercentage?.toStringAsFixed(2) ?? '0'}%)'
+                              : 'Unavailable',
+                        ),
+                        _metaRow(
+                          'Dataset Coverage',
+                          '${selectedFarm.latestDeforestationAnalysis!.coveragePct.toStringAsFixed(1)}%',
+                        ),
+                        _metaRow(
+                          'Analysis Date',
+                          DateFormat('yyyy-MM-dd HH:mm').format(
+                            selectedFarm.latestDeforestationAnalysis!.analyzedAt,
+                          ),
+                        ),
+                      ] else ...[
+                        _metaRow('Baseline Cutoff Date', 'December 31, 2020'),
+                        _metaRow(
+                          'Satellite Screening Status',
+                          'Not yet analyzed with Hansen GFC / ESA WorldCover',
+                        ),
+                        _metaRow(
+                          'Preliminary Status',
+                          'Manual / Satellite verification required',
+                          isHighlight: true,
+                        ),
+                      ],
                       const SizedBox(height: 16),
 
                       // Section 3: Clearly labeled illustrative visualization
@@ -401,32 +431,53 @@ class _DossierScreenState extends State<DossierScreen> {
                       ),
                       const SizedBox(height: 16),
 
-                      // Section 4: Carbon Sequestration Ledger
-                      _sectionTitle(
-                        '4. Carbon estimates (not certified credits)',
-                      ),
+                      // Section 4: Carbon Footprint Ledger
+                      _sectionTitle('4. Farm Carbon Footprint Assessment'),
                       const SizedBox(height: 4),
-                      const Text(
-                        'Values are stored estimates and have not been independently measured or verified.',
-                        style: TextStyle(
-                          color: TerronColors.textMuted,
-                          fontSize: 10,
+                      if (selectedFarm.latestCarbonFootprint != null) ...[
+                        Text(
+                          selectedFarm.latestCarbonFootprint!.methodology,
+                          style: const TextStyle(
+                            color: TerronColors.textMuted,
+                            fontSize: 10,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 8),
-                      _metaRow(
-                        'Farming Emissions',
-                        '${(selectedFarm.areaHa * 4.2).toStringAsFixed(1)} tCO₂e / yr',
-                      ),
-                      _metaRow(
-                        'Annual Sequestration Sink',
-                        '${(selectedFarm.carbonSequestrationTons).toStringAsFixed(1)} tCO₂e / yr',
-                      ),
-                      _metaRow(
-                        'Recorded offset estimate',
-                        '${(selectedFarm.carbonOffsetTons).toStringAsFixed(1)} tCO₂e / yr',
-                        isHighlight: true,
-                      ),
+                        const SizedBox(height: 8),
+                        _metaRow(
+                          'Total Farm Footprint',
+                          '${selectedFarm.latestCarbonFootprint!.totalKgCo2e.toStringAsFixed(1)} kg CO2e (${selectedFarm.latestCarbonFootprint!.totalTonnesCo2e.toStringAsFixed(3)} t CO2e)',
+                          isHighlight: true,
+                        ),
+                        _metaRow(
+                          'Emissions per Hectare',
+                          selectedFarm.latestCarbonFootprint!.emissionsPerHaKg != null
+                              ? '${selectedFarm.latestCarbonFootprint!.emissionsPerHaKg!.toStringAsFixed(1)} kg CO2e/ha'
+                              : 'Unavailable',
+                        ),
+                        _metaRow(
+                          'Data Completeness',
+                          '${selectedFarm.latestCarbonFootprint!.dataCompletenessPct.toStringAsFixed(0)}%',
+                        ),
+                        _metaRow(
+                          'Calculation Date',
+                          DateFormat('yyyy-MM-dd HH:mm').format(
+                            selectedFarm.latestCarbonFootprint!.calculatedAt,
+                          ),
+                        ),
+                      ] else ...[
+                        const Text(
+                          'No activity-based carbon footprint calculated yet for this farm.',
+                          style: TextStyle(
+                            color: TerronColors.textMuted,
+                            fontSize: 10,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        _metaRow(
+                          'Carbon Footprint Status',
+                          'Not yet calculated',
+                        ),
+                      ],
                       const Divider(height: 24, color: TerronColors.darkBorder),
 
                       // Sign-off
@@ -678,6 +729,7 @@ class _DossierScreenState extends State<DossierScreen> {
         'village': farm.village,
         'land_reference': farm.landRef,
         'area_ha': farm.areaHa,
+        'perimeter_m': farm.perimeterMeters,
         'source': 'TERRON locally recorded farm data',
       },
       'geometry': {

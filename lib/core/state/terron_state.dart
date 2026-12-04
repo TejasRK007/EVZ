@@ -1,6 +1,11 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:terron/core/models/carbon_footprint.dart';
+import 'package:terron/core/models/deforestation_analysis.dart';
 import 'package:terron/core/services/firebase_service.dart';
+import 'package:terron/core/utils/geo_utils.dart';
 
 class Farm {
   final String id;
@@ -13,6 +18,11 @@ class Farm {
   final String village;
   final String landRef;
   double areaHa;
+  double perimeterMeters;
+  double walkingDistanceMeters;
+  double? gpsAccuracyMeters;
+  DateTime? boundaryRecordedAt;
+  List<GpsTrackPoint> gpsTrackPoints;
   bool isVerified;
   String status; // 'verified', 'flagged', 'pending'
   double progress;
@@ -27,6 +37,8 @@ class Farm {
   double harvestCapacityKg;
   final DateTime registeredDate;
   final List<String> documents;
+  DeforestationAnalysisModel? latestDeforestationAnalysis;
+  CarbonFootprintRecord? latestCarbonFootprint;
 
   Farm({
     required this.id,
@@ -39,6 +51,11 @@ class Farm {
     required this.village,
     required this.landRef,
     required this.areaHa,
+    this.perimeterMeters = 0.0,
+    this.walkingDistanceMeters = 0.0,
+    this.gpsAccuracyMeters,
+    this.boundaryRecordedAt,
+    this.gpsTrackPoints = const [],
     this.isVerified = false,
     this.status = 'pending',
     this.progress = 0.3,
@@ -53,6 +70,8 @@ class Farm {
     this.harvestCapacityKg = 4500.0,
     required this.registeredDate,
     this.documents = const ['Title Deed'],
+    this.latestDeforestationAnalysis,
+    this.latestCarbonFootprint,
   });
 
   Farm copyWith({
@@ -65,6 +84,11 @@ class Farm {
     String? village,
     String? landRef,
     double? areaHa,
+    double? perimeterMeters,
+    double? walkingDistanceMeters,
+    double? gpsAccuracyMeters,
+    DateTime? boundaryRecordedAt,
+    List<GpsTrackPoint>? gpsTrackPoints,
     bool? isVerified,
     String? status,
     double? progress,
@@ -78,6 +102,8 @@ class Farm {
     double? carbonSequestrationTons,
     double? harvestCapacityKg,
     List<String>? documents,
+    DeforestationAnalysisModel? latestDeforestationAnalysis,
+    CarbonFootprintRecord? latestCarbonFootprint,
   }) {
     return Farm(
       id: id,
@@ -90,6 +116,12 @@ class Farm {
       village: village ?? this.village,
       landRef: landRef ?? this.landRef,
       areaHa: areaHa ?? this.areaHa,
+      perimeterMeters: perimeterMeters ?? this.perimeterMeters,
+      walkingDistanceMeters:
+          walkingDistanceMeters ?? this.walkingDistanceMeters,
+      gpsAccuracyMeters: gpsAccuracyMeters ?? this.gpsAccuracyMeters,
+      boundaryRecordedAt: boundaryRecordedAt ?? this.boundaryRecordedAt,
+      gpsTrackPoints: gpsTrackPoints ?? this.gpsTrackPoints,
       isVerified: isVerified ?? this.isVerified,
       status: status ?? this.status,
       progress: progress ?? this.progress,
@@ -104,6 +136,10 @@ class Farm {
       harvestCapacityKg: harvestCapacityKg ?? this.harvestCapacityKg,
       registeredDate: registeredDate,
       documents: documents ?? this.documents,
+      latestDeforestationAnalysis:
+          latestDeforestationAnalysis ?? this.latestDeforestationAnalysis,
+      latestCarbonFootprint:
+          latestCarbonFootprint ?? this.latestCarbonFootprint,
     );
   }
 }
@@ -230,10 +266,20 @@ class TerronState extends ChangeNotifier {
   final List<Farm> _farms = [];
   final List<SupplyChainBatch> _batches = [];
   final List<CarbonAuditRecord> _carbonAudits = [];
+  final Map<String, List<DeforestationAnalysisModel>> _deforestationHistory = {};
+  final Map<String, List<CarbonFootprintRecord>> _carbonFootprintHistory = {};
 
   List<Farm> get farms => List.unmodifiable(_farms);
   List<SupplyChainBatch> get batches => List.unmodifiable(_batches);
   List<CarbonAuditRecord> get carbonAudits => List.unmodifiable(_carbonAudits);
+
+  List<DeforestationAnalysisModel> deforestationHistoryForFarm(String farmId) {
+    return List.unmodifiable(_deforestationHistory[farmId] ?? const []);
+  }
+
+  List<CarbonFootprintRecord> carbonFootprintHistoryForFarm(String farmId) {
+    return List.unmodifiable(_carbonFootprintHistory[farmId] ?? const []);
+  }
 
   double get totalAreaHa => _farms.fold(0.0, (acc, f) => acc + f.areaHa);
   double get verifiedAreaHa => _farms.where((f) => f.isVerified).fold(0.0, (acc, f) => acc + f.areaHa);
@@ -243,6 +289,31 @@ class TerronState extends ChangeNotifier {
   double get totalCarbonOffsetTons => _farms.fold(0.0, (acc, f) => acc + f.carbonOffsetTons);
 
   void _initDemoData() {
+    const frm001Poly = [
+      LatLng(-0.4180, 36.9460),
+      LatLng(-0.4165, 36.9490),
+      LatLng(-0.4200, 36.9510),
+      LatLng(-0.4220, 36.9475),
+      LatLng(-0.4210, 36.9450),
+    ];
+    const frm002Poly = [
+      LatLng(-0.5010, 37.2800),
+      LatLng(-0.4980, 37.2840),
+      LatLng(-0.5030, 37.2870),
+      LatLng(-0.5050, 37.2810),
+    ];
+    const frm003Poly = [
+      LatLng(-0.7100, 36.9800),
+      LatLng(-0.7080, 36.9850),
+      LatLng(-0.7140, 36.9830),
+    ];
+    const frm004Poly = [
+      LatLng(0.0500, 37.6500),
+      LatLng(0.0540, 37.6530),
+      LatLng(0.0480, 37.6560),
+      LatLng(0.0460, 37.6510),
+    ];
+
     _farms.addAll([
       Farm(
         id: 'FRM-001',
@@ -254,17 +325,12 @@ class TerronState extends ChangeNotifier {
         subCounty: 'Tetu',
         village: 'Karogoto',
         landRef: 'L.R. 8920/12',
-        areaHa: 34.2,
+        areaHa: GeoUtils.calculatePolygonAreaHa(frm001Poly),
+        perimeterMeters: GeoUtils.calculatePerimeterMeters(frm001Poly),
         isVerified: true,
         status: 'verified',
         progress: 1.0,
-        polygon: [
-          const LatLng(-0.4180, 36.9460),
-          const LatLng(-0.4165, 36.9490),
-          const LatLng(-0.4200, 36.9510),
-          const LatLng(-0.4220, 36.9475),
-          const LatLng(-0.4210, 36.9450),
-        ],
+        polygon: frm001Poly,
         hansenScore: 0.04,
         hansenRisk: 'Low',
         overlapScore: 0.0,
@@ -286,16 +352,12 @@ class TerronState extends ChangeNotifier {
         subCounty: 'Gichugu',
         village: 'Kianyaga',
         landRef: 'L.R. 4410/3',
-        areaHa: 18.7,
+        areaHa: GeoUtils.calculatePolygonAreaHa(frm002Poly),
+        perimeterMeters: GeoUtils.calculatePerimeterMeters(frm002Poly),
         isVerified: false,
         status: 'flagged',
         progress: 0.65,
-        polygon: [
-          const LatLng(-0.5010, 37.2800),
-          const LatLng(-0.4980, 37.2840),
-          const LatLng(-0.5030, 37.2870),
-          const LatLng(-0.5050, 37.2810),
-        ],
+        polygon: frm002Poly,
         hansenScore: 0.34,
         hansenRisk: 'Medium',
         overlapScore: 0.15,
@@ -317,15 +379,12 @@ class TerronState extends ChangeNotifier {
         subCounty: 'Kigumo',
         village: 'Mariira',
         landRef: 'L.R. 6712/9',
-        areaHa: 12.4,
+        areaHa: GeoUtils.calculatePolygonAreaHa(frm003Poly),
+        perimeterMeters: GeoUtils.calculatePerimeterMeters(frm003Poly),
         isVerified: false,
         status: 'pending',
         progress: 0.30,
-        polygon: [
-          const LatLng(-0.7100, 36.9800),
-          const LatLng(-0.7080, 36.9850),
-          const LatLng(-0.7140, 36.9830),
-        ],
+        polygon: frm003Poly,
         hansenScore: 0.09,
         hansenRisk: 'Low',
         overlapScore: 0.0,
@@ -347,16 +406,12 @@ class TerronState extends ChangeNotifier {
         subCounty: 'Imenti North',
         village: 'Gitoro',
         landRef: 'L.R. 9102/4',
-        areaHa: 22.0,
+        areaHa: GeoUtils.calculatePolygonAreaHa(frm004Poly),
+        perimeterMeters: GeoUtils.calculatePerimeterMeters(frm004Poly),
         isVerified: true,
         status: 'verified',
         progress: 0.95,
-        polygon: [
-          const LatLng(0.0500, 37.6500),
-          const LatLng(0.0540, 37.6530),
-          const LatLng(0.0480, 37.6560),
-          const LatLng(0.0460, 37.6510),
-        ],
+        polygon: frm004Poly,
         hansenScore: 0.02,
         hansenRisk: 'Low',
         overlapScore: 0.0,
@@ -518,6 +573,21 @@ class TerronState extends ChangeNotifier {
     }
   }
 
+  Future<void> loadFarmsFromFirestore() async {
+    final remoteFarms = await FirebaseService.instance.fetchFarms();
+    if (remoteFarms.isEmpty) return;
+
+    for (final remote in remoteFarms) {
+      final idx = _farms.indexWhere((f) => f.id == remote.id);
+      if (idx != -1) {
+        _farms[idx] = remote;
+      } else {
+        _farms.insert(0, remote);
+      }
+    }
+    notifyListeners();
+  }
+
   void addFarm(Farm farm) {
     _farms.insert(0, farm);
     notifyListeners();
@@ -525,17 +595,37 @@ class TerronState extends ChangeNotifier {
     FirebaseService.instance.syncFarmToFirestore(farm);
   }
 
-  void updateFarmBoundary(String farmId, List<LatLng> polygon, double areaHa) {
+  Future<bool> updateFarmBoundary({
+    required String farmId,
+    required List<LatLng> polygon,
+    required double areaHa,
+    required double perimeterMeters,
+    double walkingDistanceMeters = 0.0,
+    double? gpsAccuracyMeters,
+    DateTime? boundaryRecordedAt,
+    List<GpsTrackPoint> gpsTrackPoints = const [],
+  }) async {
     final idx = _farms.indexWhere((f) => f.id == farmId);
-    if (idx != -1) {
-      _farms[idx] = _farms[idx].copyWith(
-        polygon: polygon,
-        areaHa: areaHa,
-        progress: (_farms[idx].progress + 0.3).clamp(0.0, 1.0),
-      );
-      notifyListeners();
-      FirebaseService.instance.syncFarmToFirestore(_farms[idx]);
-    }
+    if (idx == -1) return false;
+
+    final current = _farms[idx];
+    final wasUnmapped = current.polygon.length < 3;
+    final nextProgress = wasUnmapped
+        ? math.max(current.progress, 0.65).clamp(0.0, 1.0)
+        : current.progress;
+
+    _farms[idx] = current.copyWith(
+      polygon: polygon,
+      areaHa: areaHa,
+      perimeterMeters: perimeterMeters,
+      walkingDistanceMeters: walkingDistanceMeters,
+      gpsAccuracyMeters: gpsAccuracyMeters,
+      boundaryRecordedAt: boundaryRecordedAt ?? DateTime.now(),
+      gpsTrackPoints: gpsTrackPoints,
+      progress: nextProgress,
+    );
+    notifyListeners();
+    return FirebaseService.instance.syncFarmToFirestore(_farms[idx]);
   }
 
   Future<void> runVerification(String farmId) async {
@@ -562,6 +652,134 @@ class TerronState extends ChangeNotifier {
         await runVerification(_farms[i].id);
       }
     }
+  }
+
+  Future<void> loadFarmIntelligenceHistory(String farmId) async {
+    final remoteDef = await FirebaseService.instance.fetchDeforestationHistory(
+      farmId,
+    );
+    if (remoteDef.isNotEmpty) {
+      final list = _deforestationHistory.putIfAbsent(farmId, () => []);
+      for (final item in remoteDef) {
+        if (!list.any((e) => e.analysisId == item.analysisId)) {
+          list.add(item);
+        }
+      }
+      list.sort((a, b) => b.analyzedAt.compareTo(a.analyzedAt));
+      final idx = _farms.indexWhere((f) => f.id == farmId);
+      if (idx != -1 && _farms[idx].latestDeforestationAnalysis == null) {
+        _farms[idx] = _farms[idx].copyWith(
+          latestDeforestationAnalysis: list.first,
+        );
+      }
+    }
+
+    final remoteCarbon =
+        await FirebaseService.instance.fetchCarbonFootprintHistory(farmId);
+    if (remoteCarbon.isNotEmpty) {
+      final list = _carbonFootprintHistory.putIfAbsent(farmId, () => []);
+      for (final item in remoteCarbon) {
+        if (!list.any((e) => e.calculationId == item.calculationId)) {
+          list.add(item);
+        }
+      }
+      list.sort((a, b) => b.calculatedAt.compareTo(a.calculatedAt));
+      final idx = _farms.indexWhere((f) => f.id == farmId);
+      if (idx != -1 && _farms[idx].latestCarbonFootprint == null) {
+        _farms[idx] = _farms[idx].copyWith(latestCarbonFootprint: list.first);
+      }
+    }
+    notifyListeners();
+  }
+
+  Future<bool> saveDeforestationAnalysis(
+    DeforestationAnalysisModel analysis,
+  ) async {
+    if (analysis.isOfflineOrBackendUnavailable) {
+      return false;
+    }
+    final list = _deforestationHistory.putIfAbsent(analysis.farmId, () => []);
+    list.removeWhere((e) => e.analysisId == analysis.analysisId);
+    list.insert(0, analysis);
+
+    final idx = _farms.indexWhere((f) => f.id == analysis.farmId);
+    if (idx != -1) {
+      final current = _farms[idx];
+      final nextScore = (analysis.affectedPercentage ?? 0.0) / 100.0;
+      final String nextRisk;
+      final String nextStatus;
+      final bool nextVerified;
+      final bool? nextEudr;
+      final List<String> nextFlags;
+
+      switch (analysis.eudrOutcome) {
+        case EudrOutcome.green:
+          nextRisk = 'Low';
+          nextStatus = 'verified';
+          nextVerified = true;
+          nextEudr = true;
+          nextFlags = const [];
+          break;
+        case EudrOutcome.red:
+          nextRisk = 'High';
+          nextStatus = 'flagged';
+          nextVerified = false;
+          nextEudr = false;
+          nextFlags = [analysis.statusHeadline, analysis.statusReason];
+          break;
+        case EudrOutcome.yellow:
+          nextRisk = 'Verify';
+          nextStatus = 'pending';
+          nextVerified = false;
+          nextEudr = null;
+          nextFlags = [analysis.statusReason];
+          break;
+      }
+
+      _farms[idx] = current.copyWith(
+        latestDeforestationAnalysis: analysis,
+        hansenScore: nextScore,
+        hansenRisk: nextRisk,
+        status: nextStatus,
+        isVerified: nextVerified,
+        eudrCompliant: nextEudr,
+        flags: nextFlags,
+        progress: analysis.eudrOutcome == EudrOutcome.green
+            ? 1.0
+            : math.max(current.progress, 0.75).clamp(0.0, 1.0),
+      );
+    }
+    notifyListeners();
+
+    final historySynced =
+        await FirebaseService.instance.saveDeforestationAnalysis(analysis);
+    if (idx != -1) {
+      final farmSynced =
+          await FirebaseService.instance.syncFarmToFirestore(_farms[idx]);
+      return historySynced && farmSynced;
+    }
+    return historySynced;
+  }
+
+  Future<bool> saveCarbonFootprint(CarbonFootprintRecord record) async {
+    final list = _carbonFootprintHistory.putIfAbsent(record.farmId, () => []);
+    list.removeWhere((e) => e.calculationId == record.calculationId);
+    list.insert(0, record);
+
+    final idx = _farms.indexWhere((f) => f.id == record.farmId);
+    if (idx != -1) {
+      _farms[idx] = _farms[idx].copyWith(latestCarbonFootprint: record);
+    }
+    notifyListeners();
+
+    final historySynced =
+        await FirebaseService.instance.saveCarbonFootprint(record);
+    if (idx != -1) {
+      final farmSynced =
+          await FirebaseService.instance.syncFarmToFirestore(_farms[idx]);
+      return historySynced && farmSynced;
+    }
+    return historySynced;
   }
 
   void addCarbonAudit(CarbonAuditRecord audit) {
