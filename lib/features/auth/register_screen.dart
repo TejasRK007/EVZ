@@ -52,6 +52,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       password: _passwordController.text,
       name: _nameController.text.trim(),
     );
+    await TerronState.instance.loadFarmsFromFirestore();
 
     if (mounted) {
       setState(() => _isLoading = false);

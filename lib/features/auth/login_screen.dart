@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:terron/core/theme/app_theme.dart';
 import 'package:terron/core/widgets/terron_widgets.dart';
 import 'package:terron/core/services/firebase_service.dart';
+import 'package:terron/core/state/terron_state.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -49,6 +50,7 @@ class _LoginScreenState extends State<LoginScreen>
       email: _emailController.text.trim(),
       password: _passwordController.text,
     );
+    await TerronState.instance.loadFarmsFromFirestore();
 
     if (mounted) {
       setState(() => _isLoading = false);
@@ -61,6 +63,7 @@ class _LoginScreenState extends State<LoginScreen>
     await FirebaseService.instance.signInWithGoogleFast(
       email: _emailController.text.trim().isNotEmpty ? _emailController.text.trim() : 'john.kamau@terron.io',
     );
+    await TerronState.instance.loadFarmsFromFirestore();
     if (mounted) {
       setState(() => _isLoading = false);
       context.go('/dashboard');

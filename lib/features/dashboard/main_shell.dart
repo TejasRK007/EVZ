@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:terron/core/theme/app_theme.dart';
 
@@ -22,6 +23,8 @@ class _MainShellState extends State<MainShell> {
   ];
 
   void _onNavTap(int index) {
+    if (index == _selectedIndex) return;
+    HapticFeedback.selectionClick();
     setState(() => _selectedIndex = index);
     context.go(_navItems[index].path);
   }
@@ -41,12 +44,21 @@ class _MainShellState extends State<MainShell> {
       backgroundColor: TerronColors.darkBg,
       body: widget.child,
       bottomNavigationBar: Container(
-        decoration: const BoxDecoration(
-          border: Border(top: BorderSide(color: TerronColors.darkBorder)),
+        decoration: BoxDecoration(
+          color: TerronColors.darkCard,
+          border: const Border(top: BorderSide(color: TerronColors.darkBorder)),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.28),
+              blurRadius: 12,
+              offset: const Offset(0, -3),
+            ),
+          ],
         ),
         child: NavigationBar(
+          height: 68,
           backgroundColor: TerronColors.darkCard,
-          indicatorColor: TerronColors.emerald.withValues(alpha: 0.2),
+          indicatorColor: TerronColors.emerald.withValues(alpha: 0.22),
           selectedIndex: _selectedIndex,
           onDestinationSelected: _onNavTap,
           labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,

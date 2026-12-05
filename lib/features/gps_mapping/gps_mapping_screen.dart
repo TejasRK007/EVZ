@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
@@ -592,6 +593,7 @@ class _GpsMappingScreenState extends State<GpsMappingScreen>
 
   void _onMapTap(LatLng latlng) {
     if (!_isManualDrawing) return;
+    HapticFeedback.lightImpact();
     setState(() {
       if (_loadedFromSavedFarm &&
           _acceptedTrackPoints.isEmpty &&
@@ -611,6 +613,7 @@ class _GpsMappingScreenState extends State<GpsMappingScreen>
 
   void _undoLastPoint() {
     if (_polygonPoints.isEmpty) return;
+    HapticFeedback.selectionClick();
     setState(() {
       _polygonPoints.removeLast();
       if (_acceptedTrackPoints.length > _polygonPoints.length) {
@@ -1307,6 +1310,13 @@ class _GpsMappingScreenState extends State<GpsMappingScreen>
                       color: TerronColors.darkCard.withValues(alpha: 0.95),
                       borderRadius: BorderRadius.circular(14),
                       border: Border.all(color: TerronColors.darkBorder),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.3),
+                          blurRadius: 12,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
                     ),
                     child: Row(
                       children: [
@@ -1447,17 +1457,45 @@ class _GpsMappingScreenState extends State<GpsMappingScreen>
 
     return Container(
       constraints: BoxConstraints(maxHeight: maxPanelHeight),
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
       decoration: BoxDecoration(
         color: TerronColors.darkCard.withValues(alpha: 0.97),
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
         border: const Border(top: BorderSide(color: TerronColors.darkBorder)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.4),
+            blurRadius: 18,
+            offset: const Offset(0, -4),
+          ),
+        ],
       ),
       child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            // Grabber Handle
+            Center(
+              child: GestureDetector(
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  setState(() => _panelExpanded = !_panelExpanded);
+                },
+                behavior: HitTestBehavior.opaque,
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 8, top: 2),
+                  child: Container(
+                    width: 36,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: TerronColors.textMuted.withValues(alpha: 0.6),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+              ),
+            ),
             // Status Header Row
             Row(
               children: [
@@ -1518,6 +1556,44 @@ class _GpsMappingScreenState extends State<GpsMappingScreen>
                 ),
               ],
             ),
+
+            if (_isManualDrawing) ...[
+              const SizedBox(height: 8),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 7,
+                ),
+                decoration: BoxDecoration(
+                  color: TerronColors.cyan.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: TerronColors.cyan.withValues(alpha: 0.35),
+                  ),
+                ),
+                child: const Row(
+                  children: [
+                    Icon(
+                      Icons.touch_app_rounded,
+                      color: TerronColors.cyan,
+                      size: 16,
+                    ),
+                    SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Tap on the map to add boundary corners • Use Undo to step back',
+                        style: TextStyle(
+                          color: TerronColors.cyan,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
 
             if (_gpsWarning != null) ...[
               const SizedBox(height: 8),
@@ -1808,27 +1884,42 @@ class _GpsMappingScreenState extends State<GpsMappingScreen>
   }) {
     return Tooltip(
       message: tooltip ?? '',
-      child: Material(
-        color: isActive
-            ? TerronColors.mint
-            : TerronColors.darkCard.withValues(alpha: 0.95),
-        borderRadius: BorderRadius.circular(10),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(10),
-          child: Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(
-                color: isActive ? TerronColors.mint : TerronColors.darkBorder,
-              ),
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(12),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.32),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
             ),
-            child: Icon(
-              icon,
-              color: isActive ? Colors.black : TerronColors.textPrimary,
-              size: 18,
+          ],
+        ),
+        child: Material(
+          color: isActive
+              ? TerronColors.mint
+              : TerronColors.darkCard.withValues(alpha: 0.95),
+          borderRadius: BorderRadius.circular(12),
+          child: InkWell(
+            onTap: () {
+              HapticFeedback.selectionClick();
+              onTap();
+            },
+            borderRadius: BorderRadius.circular(12),
+            child: Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: isActive ? TerronColors.mint : TerronColors.darkBorder,
+                ),
+              ),
+              child: Icon(
+                icon,
+                color: isActive ? Colors.black : TerronColors.textPrimary,
+                size: 20,
+              ),
             ),
           ),
         ),

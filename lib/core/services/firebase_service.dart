@@ -26,6 +26,12 @@ class FirebaseService {
   FirebaseFirestore get firestore => _firestore ?? FirebaseFirestore.instance;
 
   User? get currentUser => _isInitialized ? auth.currentUser : null;
+  CollectionReference<Map<String, dynamic>>? get _userFarms {
+    final uid = currentUser?.uid;
+    if (uid == null) return null;
+    return firestore.collection('users').doc(uid).collection('farms');
+  }
+
   Stream<User?> get authStateChanges => _isInitialized ? auth.authStateChanges() : const Stream.empty();
 
   Future<void> initialize() async {
@@ -112,12 +118,14 @@ class FirebaseService {
         await auth.signOut();
       } catch (_) {}
     }
+    TerronState.instance.clearFirestoreAccountData();
     TerronState.instance.setUserProfile(email: 'john.kamau@terron.io', name: 'John Kamau', role: 'Farmer');
   }
 
   // Firestore Sync - Farms
   Future<bool> syncFarmToFirestore(Farm farm) async {
-    if (!_isInitialized) return false;
+    final farms = _userFarms;
+    if (farms == null) return false;
     try {
       final data = <String, dynamic>{
         'id': farm.id,
@@ -163,10 +171,7 @@ class FirebaseService {
           'latestCarbonFootprint': farm.latestCarbonFootprint!.toMap(),
       };
 
-      await firestore
-          .collection('farms')
-          .doc(farm.id)
-          .set(data, SetOptions(merge: true));
+      await farms.doc(farm.id).set(data, SetOptions(merge: true));
       return true;
     } catch (e) {
       debugPrint('Firestore farm sync warning: $e');
@@ -176,9 +181,10 @@ class FirebaseService {
 
   // Fetch Farms from Firestore
   Future<List<Farm>> fetchFarms() async {
-    if (!_isInitialized) return [];
+    final farms = _userFarms;
+    if (farms == null) return [];
     try {
-      final snapshot = await firestore.collection('farms').get();
+      final snapshot = await farms.get();
       return snapshot.docs.map((doc) {
         final d = doc.data();
         final rawPoly = (d['polygon'] as List<dynamic>?) ?? [];
@@ -267,11 +273,10 @@ class FirebaseService {
   Future<bool> saveDeforestationAnalysis(
     DeforestationAnalysisModel analysis,
   ) async {
-    if (!_isInitialized || analysis.farmId.isEmpty) return false;
+    final farm = _userFarms?.doc(analysis.farmId);
+    if (farm == null || analysis.farmId.isEmpty) return false;
     try {
-      await firestore
-          .collection('farms')
-          .doc(analysis.farmId)
+      await farm
           .collection('deforestation_analyses')
           .doc(analysis.analysisId)
           .set(analysis.toMap());
@@ -285,11 +290,10 @@ class FirebaseService {
   Future<List<DeforestationAnalysisModel>> fetchDeforestationHistory(
     String farmId,
   ) async {
-    if (!_isInitialized || farmId.isEmpty) return [];
+    final farm = _userFarms?.doc(farmId);
+    if (farm == null || farmId.isEmpty) return [];
     try {
-      final snap = await firestore
-          .collection('farms')
-          .doc(farmId)
+      final snap = await farm
           .collection('deforestation_analyses')
           .orderBy('analyzedAt', descending: true)
           .get();
@@ -308,11 +312,10 @@ class FirebaseService {
   }
 
   Future<bool> saveCarbonFootprint(CarbonFootprintRecord record) async {
-    if (!_isInitialized || record.farmId.isEmpty) return false;
+    final farm = _userFarms?.doc(record.farmId);
+    if (farm == null || record.farmId.isEmpty) return false;
     try {
-      await firestore
-          .collection('farms')
-          .doc(record.farmId)
+      await farm
           .collection('carbon_footprints')
           .doc(record.calculationId)
           .set(record.toMap());
@@ -326,11 +329,10 @@ class FirebaseService {
   Future<List<CarbonFootprintRecord>> fetchCarbonFootprintHistory(
     String farmId,
   ) async {
-    if (!_isInitialized || farmId.isEmpty) return [];
+    final farm = _userFarms?.doc(farmId);
+    if (farm == null || farmId.isEmpty) return [];
     try {
-      final snap = await firestore
-          .collection('farms')
-          .doc(farmId)
+      final snap = await farm
           .collection('carbon_footprints')
           .orderBy('calculatedAt', descending: true)
           .get();

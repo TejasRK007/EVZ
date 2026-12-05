@@ -268,6 +268,8 @@ class TerronState extends ChangeNotifier {
   final List<CarbonAuditRecord> _carbonAudits = [];
   final Map<String, List<DeforestationAnalysisModel>> _deforestationHistory = {};
   final Map<String, List<CarbonFootprintRecord>> _carbonFootprintHistory = {};
+  final Set<String> _firestoreFarmIds = {};
+  String? _firestoreOwnerUid;
 
   List<Farm> get farms => List.unmodifiable(_farms);
   List<SupplyChainBatch> get batches => List.unmodifiable(_batches);
@@ -574,10 +576,22 @@ class TerronState extends ChangeNotifier {
   }
 
   Future<void> loadFarmsFromFirestore() async {
+    final uid = FirebaseService.instance.currentUser?.uid;
+    if (uid == null) return;
+
+    if (_firestoreOwnerUid != uid) {
+      _farms.removeWhere(_firestoreFarmIds.contains);
+      _firestoreFarmIds.clear();
+      _deforestationHistory.clear();
+      _carbonFootprintHistory.clear();
+      _firestoreOwnerUid = uid;
+    }
+
     final remoteFarms = await FirebaseService.instance.fetchFarms();
     if (remoteFarms.isEmpty) return;
 
     for (final remote in remoteFarms) {
+      _firestoreFarmIds.add(remote.id);
       final idx = _farms.indexWhere((f) => f.id == remote.id);
       if (idx != -1) {
         _farms[idx] = remote;
@@ -588,8 +602,21 @@ class TerronState extends ChangeNotifier {
     notifyListeners();
   }
 
+  void clearFirestoreAccountData() {
+    _farms.removeWhere(_firestoreFarmIds.contains);
+    _firestoreFarmIds.clear();
+    _deforestationHistory.clear();
+    _carbonFootprintHistory.clear();
+    _firestoreOwnerUid = null;
+    notifyListeners();
+  }
+
   void addFarm(Farm farm) {
     _farms.insert(0, farm);
+    final uid = FirebaseService.instance.currentUser?.uid;
+    if (uid != null && uid == _firestoreOwnerUid) {
+      _firestoreFarmIds.add(farm.id);
+    }
     notifyListeners();
     // Fire-and-forget sync to Firestore
     FirebaseService.instance.syncFarmToFirestore(farm);

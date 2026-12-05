@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:terron/core/theme/app_theme.dart';
@@ -41,26 +42,36 @@ class _DashboardScreenState extends State<DashboardScreen>
         return Scaffold(
           backgroundColor: TerronColors.darkBg,
           body: SafeArea(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const SizedBox(height: 14),
-                  _buildHeader(state),
-                  const SizedBox(height: 18),
-                  if (state.flaggedFarmsCount > 0 || state.pendingFarmsCount > 0)
-                    _buildAlertBanner(state),
-                  const SizedBox(height: 18),
-                  _buildKpiGrid(state),
-                  const SizedBox(height: 20),
-                  _buildQuickActions(),
-                  const SizedBox(height: 20),
-                  _buildCarbonChart(),
-                  const SizedBox(height: 20),
-                  _buildFarmList(state.farms),
-                  const SizedBox(height: 32),
-                ],
+            child: RefreshIndicator(
+              color: TerronColors.mint,
+              backgroundColor: TerronColors.darkCard,
+              onRefresh: () async {
+                HapticFeedback.lightImpact();
+                await Future<void>.delayed(const Duration(milliseconds: 350));
+              },
+              child: SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const SizedBox(height: 14),
+                    _buildHeader(state),
+                    const SizedBox(height: 18),
+                    if (state.flaggedFarmsCount > 0 || state.pendingFarmsCount > 0) ...[
+                      _buildAlertBanner(state),
+                      const SizedBox(height: 18),
+                    ],
+                    _buildKpiGrid(state),
+                    const SizedBox(height: 20),
+                    _buildQuickActions(),
+                    const SizedBox(height: 20),
+                    _buildCarbonChart(),
+                    const SizedBox(height: 20),
+                    _buildFarmList(state.farms),
+                    const SizedBox(height: 32),
+                  ],
+                ),
               ),
             ),
           ),
@@ -69,10 +80,18 @@ class _DashboardScreenState extends State<DashboardScreen>
     );
   }
 
+  String _timeGreeting() {
+    final hour = DateTime.now().hour;
+    if (hour < 12) return 'Good Morning';
+    if (hour < 17) return 'Good Afternoon';
+    return 'Good Evening';
+  }
+
   Widget _buildHeader(TerronState state) {
     final initials = state.userName.trim().isNotEmpty
         ? state.userName.trim().split(' ').map((e) => e.isNotEmpty ? e[0].toUpperCase() : '').take(2).join()
         : 'TK';
+    final hasAlerts = state.flaggedFarmsCount > 0 || state.pendingFarmsCount > 0;
 
     return Row(
       children: [
@@ -80,9 +99,9 @@ class _DashboardScreenState extends State<DashboardScreen>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'Good Morning 👋',
-                style: TextStyle(color: TerronColors.textSecondary, fontSize: 13),
+              Text(
+                _timeGreeting(),
+                style: const TextStyle(color: TerronColors.textSecondary, fontSize: 13),
               ),
               const SizedBox(height: 2),
               Text(
@@ -95,27 +114,36 @@ class _DashboardScreenState extends State<DashboardScreen>
         ),
         Stack(
           children: [
-            GestureDetector(
-              onTap: () => context.go('/profile'),
-              child: CircleAvatar(
-                radius: 22,
-                backgroundColor: TerronColors.emerald.withValues(alpha: 0.2),
-                child: Text(initials, style: const TextStyle(color: TerronColors.mint, fontWeight: FontWeight.bold)),
-              ),
-            ),
-            Positioned(
-              right: 0,
-              top: 0,
-              child: Container(
-                width: 10,
-                height: 10,
-                decoration: BoxDecoration(
-                  color: TerronColors.danger,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: TerronColors.darkBg, width: 2),
+            Material(
+              color: TerronColors.emerald.withValues(alpha: 0.2),
+              shape: const CircleBorder(),
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  context.go('/profile');
+                },
+                child: CircleAvatar(
+                  radius: 22,
+                  backgroundColor: Colors.transparent,
+                  child: Text(initials, style: const TextStyle(color: TerronColors.mint, fontWeight: FontWeight.bold)),
                 ),
               ),
             ),
+            if (hasAlerts)
+              Positioned(
+                right: 0,
+                top: 0,
+                child: Container(
+                  width: 10,
+                  height: 10,
+                  decoration: BoxDecoration(
+                    color: TerronColors.danger,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: TerronColors.darkBg, width: 2),
+                  ),
+                ),
+              ),
           ],
         ),
       ],
@@ -199,22 +227,30 @@ class _DashboardScreenState extends State<DashboardScreen>
                           child: Icon(kpi.icon, color: kpi.color, size: 16),
                         ),
                         Flexible(
-                          child: Text(
-                            kpi.badge,
-                            style: TextStyle(color: kpi.color, fontSize: 9, fontWeight: FontWeight.w500),
-                            overflow: TextOverflow.ellipsis,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: kpi.color.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              kpi.badge,
+                              style: TextStyle(color: kpi.color, fontSize: 10, fontWeight: FontWeight.w600),
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 10),
                     Text(
                       kpi.value,
-                      style: const TextStyle(color: TerronColors.textPrimary, fontSize: 18, fontWeight: FontWeight.w700),
+                      style: const TextStyle(color: TerronColors.textPrimary, fontSize: 20, fontWeight: FontWeight.w700),
                     ),
+                    const SizedBox(height: 2),
                     Text(
                       kpi.label,
-                      style: const TextStyle(color: TerronColors.textSecondary, fontSize: 10),
+                      style: const TextStyle(color: TerronColors.textSecondary, fontSize: 11),
                       overflow: TextOverflow.ellipsis,
                     ),
                   ],
@@ -250,36 +286,43 @@ class _DashboardScreenState extends State<DashboardScreen>
             separatorBuilder: (context, index) => const SizedBox(width: 10),
             itemBuilder: (context, index) {
               final action = actions[index];
-              return GestureDetector(
-                onTap: () => context.push(action.path),
-                child: Container(
-                  width: 76,
-                  padding: const EdgeInsets.symmetric(vertical: 10),
-                  decoration: BoxDecoration(
-                    color: TerronColors.darkCard,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: TerronColors.darkBorder),
-                  ),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Container(
-                        width: 32,
-                        height: 32,
-                        decoration: BoxDecoration(
-                          color: action.color.withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(8),
+              return Material(
+                color: TerronColors.darkCard,
+                borderRadius: BorderRadius.circular(14),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(14),
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    context.push(action.path);
+                  },
+                  child: Container(
+                    width: 80,
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: TerronColors.darkBorder),
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Container(
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            color: action.color.withValues(alpha: 0.15),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Icon(action.icon, color: action.color, size: 18),
                         ),
-                        child: Icon(action.icon, color: action.color, size: 16),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        action.label,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(color: TerronColors.textSecondary, fontSize: 10, fontWeight: FontWeight.w500),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
+                        const SizedBox(height: 6),
+                        Text(
+                          action.label,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: TerronColors.textSecondary, fontSize: 11, fontWeight: FontWeight.w500),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               );

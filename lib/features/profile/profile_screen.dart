@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:terron/core/theme/app_theme.dart';
 import 'package:terron/core/widgets/terron_widgets.dart';
 import 'package:terron/core/state/terron_state.dart';
+import 'package:terron/core/services/firebase_service.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
@@ -57,7 +58,10 @@ class ProfileScreen extends StatelessWidget {
                         const SizedBox(height: 20),
                         TerronButton(
                           label: 'Sign Out',
-                          onPressed: () => context.go('/login'),
+                          onPressed: () async {
+                            await FirebaseService.instance.signOut();
+                            if (context.mounted) context.go('/login');
+                          },
                           isOutlined: true,
                           icon: Icons.logout_rounded,
                           color: TerronColors.danger,
