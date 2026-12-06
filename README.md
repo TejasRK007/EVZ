@@ -195,6 +195,10 @@ flutter test
 flutter run
 ```
 
+### 6. Download Android APK
+A prebuilt Android release APK is available directly in the repository:
+* **[Download `terron-v1.0.0.apk`](releases/terron-v1.0.0.apk)** (v1.0.0+1)
+
 ---
 
 ## 🧪 Testing & Verification
